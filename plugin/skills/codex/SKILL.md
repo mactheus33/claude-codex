@@ -1,7 +1,7 @@
 ---
 name: codex
 description: Use esta skill quando o usuário invocar "/codex", ou pedir para "encerrar a sessão", "fechar", "salvar handoff", "atualizar memória do projeto", "compactar memória", "escrever resumo de sessão", "limpar memory", ou qualquer frase indicando que a sessão deve ser encerrada. Faz faxina completa do memory/ do projeto, sintetiza conteúdo (regras → mestre, lições → aprendizados, notas granulares → changelog), sobrescreve handoff e atualiza documento_mestre cirurgicamente. Escreve apenas após aprovação.
-version: 1.4.0
+version: 1.4.2
 ---
 
 # Codex — Faxineiro de Sessão + Rolling Digest
@@ -45,7 +45,7 @@ Identificar o projeto ativo a partir do diretório de trabalho. Se ambíguo, ped
 
 1. `git -C <repo> remote get-url origin` → extrair `owner/repo`.
 2. Se `owner/repo` casa com uma **linha** de `~/.claude/orgs/registry.md` (colunas `org` + `repo`) → **repo de org compartilhada**: `<memória>` = `~/.claude/orgs/<org>/<repo>/`. O repo em si é **read-only pra memória** — nada de `documento_mestre.md`, `aprendizados.md`, `changelog.md`, `inbox.md`, `memory/` ou frontmatter nosso entra lá. Motivo: o dono do repo não mantém os nossos documentos, então um canônico guardado lá envelhece afirmando status vencido; e um ponteiro no `CLAUDE.md` dele carregaria o nosso estado como contexto de abertura da sessão dele.
-3. Qualquer outro repo, ou sem remote → **repo do Matheus**: `<memória>` = raiz do repo. Comportamento de sempre. Inclui repo de org compartilhada **sem linha no registry** que declara `empresa:` + `org:` no próprio `CLAUDE.md` (hoje só o `lontano`): a memória mora na raiz dele, e quem é da org lê tudo — sem termo de deal, fee ou valuation.
+3. Qualquer outro repo, ou sem remote → **repo do Matheus**: `<memória>` = raiz do repo. Comportamento de sempre. Inclui repo de org compartilhada **sem linha no registry** que declara `empresa:` + `org:` no próprio `CLAUDE.md`: a memória mora na raiz dele, e quem é da org lê tudo — sem termo de deal, fee ou valuation.
 
 Se `<memória>/documento_mestre.md` não existir, parar e sugerir bootstrap via templates em `~/.claude/shared/memory-template/raiz/` (num repo de org compartilhada, criar a pasta em `~/.claude/orgs/<org>/<repo>/`, nunca no repo).
 
@@ -222,7 +222,7 @@ Antes de qualquer commit, **detectar quantos repos estão dirty** e classificar:
 2. **Outros repos da mesma empresa** — descobrir via frontmatter `empresa: <slug>` no `<projeto>/CLAUDE.md` (convenção em `~/.claude/shared/memory-convention.md`). Escanear `~/projetos-claude/*/CLAUDE.md`, filtrar pelo slug da empresa ativa, rodar `git status` em cada. **Exclusões estruturais:**
    - **Projeto de workspace** (frontmatter `workspace: <slug>` — `solum-itto`, `pessoal` — em vez de `empresa:`): **não tem escopo multi-repo**. Cada projeto de workspace é uma ilha; o modo multi-repo não se aplica e o /codex sai pelo fluxo single-repo. Não escanear irmãos por `workspace:` — o balde não é empresa e não compartilha infra/cliente.
    - **Repo listado em `~/.claude/orgs/registry.md`** (mora em org GitHub compartilhada, ex. `blackwall-consult`): fica **fora** do commit multi-repo, dirty ou não. Outra pessoa commita ali — varrer o dirty dela seria commitar trabalho alheio em nome dele. A detecção é pelo **remote** (`owner/repo` do origin casando com uma linha do registry), não por frontmatter: repo de org não carrega frontmatter nosso. Não rodar `git status` nesses repos; apenas **reportar** ("`<repo>` é da org `<org>` — fora do escopo multi-repo; commit lá é da sessão dedicada, no fluxo que o CLAUDE.md do repo declara") e seguir. **A memória dele não está lá** — está em `~/.claude/orgs/<org>/<repo>/`, que é escrita pelo fluxo normal deste passo (o repo ativo pra memória é o `~/.claude`).
-   - **Repo com `org: <slug>` no frontmatter** (org compartilhada com a memória na raiz, hoje só o `lontano`): mesma exclusão quando aparece como **irmão** — não rodar `git status`, só reportar. Quando ele é o repo **ativo**, sai pelo fluxo single-repo, com o branch e o fluxo que o `CLAUDE.md` dele declara.
+   - **Repo com `org: <slug>` no frontmatter** (org compartilhada com a memória na raiz): mesma exclusão quando aparece como **irmão** — não rodar `git status`, só reportar. Quando ele é o repo **ativo**, sai pelo fluxo single-repo, com o branch e o fluxo que o `CLAUDE.md` dele declara.
    - **Repo com `congelado: true`**: fica **fora** do commit multi-repo mesmo se dirty. Congelar existe justamente pra parar de tocar nele. Se aparecer dirty, apenas **reportar** ("`<repo>` está congelado e dirty — fora do escopo; resolver em sessão dedicada") e seguir.
 3. **Cross-empresa** — se `git status` revelar dirty em repo de outra empresa, **bloquear**: "Detectei dirty em `<repo>` que pertence a `<outra-empresa>`. /codex não cruza empresas. Resolva manualmente."
 4. **Meta-projeto (`~/.claude/`)** — caso especial. Se sessão é modo claude-identity, ele é o repo "ativo" e sai pelo fluxo padrão (sem multi-repo). Se sessão é de projeto e `~/.claude/` aparece dirty, isso é cross-escopo (não cross-empresa) — pausar e pedir orientação ao usuário.
