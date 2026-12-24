@@ -1,7 +1,7 @@
 ---
 name: codex
 description: Use esta skill quando o usuário invocar "/codex", ou pedir para "encerrar a sessão", "fechar", "salvar handoff", "atualizar memória do projeto", "compactar memória", "escrever resumo de sessão", "limpar memory", ou qualquer frase indicando que a sessão deve ser encerrada. Faz faxina completa do memory/ do projeto, sintetiza conteúdo (regras → mestre, lições → aprendizados, notas granulares → changelog), sobrescreve handoff e atualiza documento_mestre cirurgicamente. Escreve apenas após aprovação.
-version: 1.4.2
+version: 1.4.3
 ---
 
 # Codex — Faxineiro de Sessão + Rolling Digest
@@ -216,7 +216,9 @@ Após gravação aprovada (Passo 11), fechar a sessão no Git. Resolve o empilha
 
 #### Detecção de escopo
 
-Antes de qualquer commit, **detectar quantos repos estão dirty** e classificar:
+**Só entra no commit o que esta sessão alterou.** Mudança pré-existente, que a sessão não fez, fica intocada em qualquer repo, inclusive no ativo: reportar numa linha e seguir.
+
+Antes de qualquer commit, **detectar em quais repos a sessão escreveu** e classificar:
 
 1. **Repo do projeto ativo** — sempre o primeiro candidato. `git status` lá.
 2. **Outros repos da mesma empresa** — descobrir via frontmatter `empresa: <slug>` no `<projeto>/CLAUDE.md` (convenção em `~/.claude/shared/memory-convention.md`). Escanear `~/projetos-claude/*/CLAUDE.md`, filtrar pelo slug da empresa ativa, rodar `git status` em cada. **Exclusões estruturais:**
@@ -236,7 +238,7 @@ Para **cada** repo a tocar (projeto ativo + repos da mesma empresa):
 
 #### Modo single-repo (escopo padrão)
 
-Apenas o repo do projeto ativo está dirty. Fluxo simples:
+A sessão alterou só o repo do projeto ativo. Fluxo simples:
 
 1. **Mostrar diff resumido.** `git status` + lista de arquivos. Diff completo só se usuário pedir.
 
@@ -249,7 +251,7 @@ Apenas o repo do projeto ativo está dirty. Fluxo simples:
    Default seguro: sem "sim" explícito no Passo 10, **não commita**.
 
 4. **Após aprovação:**
-   - `git add -A`
+   - `git add -- <arquivos alterados nesta sessão>` (nunca `git add -A`)
    - `git commit -m "<título>" -m "<body>"`
    - `git push` — se branch sem upstream, `git push -u origin dev`
 
@@ -257,17 +259,14 @@ Apenas o repo do projeto ativo está dirty. Fluxo simples:
 
 #### Modo multi-repo (mesma empresa)
 
-Múltiplos repos da mesma empresa estão dirty (ex: sessão tocou `projeto-alfa` E `alfa-institucional`). Fluxo expandido:
+A sessão alterou mais de um repo da mesma empresa (ex: `projeto-alfa` E `alfa-institucional`). Fluxo expandido:
 
-1. **Listar todos os repos dirty da empresa**, com `git status --short` resumido em cada.
+1. **Listar os repos que a sessão alterou**, com os arquivos dela em cada.
 
-2. **Classificar cada repo por origem do dirty:**
-   - **Editado nesta sessão** — recebe commit normal com mensagem do changelog/handoff.
-   - **Dirty drift pré-existente** — recebe commit de saneamento com mensagem clara ("chore(saneamento): commit de dirty drift detectado em `/codex` da sessão YYYY-MM-DD" + lista dos arquivos). Cobertura da exceção cirúrgica do CLAUDE.md global.
+2. **Separar o que não é da sessão.** Dirty pré-existente não recebe commit: reportar repo e arquivos como pendência de quem os alterou.
 
 3. **Compor mensagem por repo:**
    - Repos editados na sessão: mesmo formato do single-repo (título + 5 bullets), mas **filtrar bullets relevantes àquele repo** quando possível (se a entrada do changelog tem decisões que tocam só um repo, a mensagem dele só leva esses bullets).
-   - Repos com dirty drift: título "chore(saneamento): dirty drift detectado em bootstrap" + body listando os arquivos commitados.
 
 4. **Plano consolidado** (mostrado no item 8 do Passo 10 e aprovado lá; mesma regra de exceção do single-repo):
    > "Vou commitar **N repos** da empresa `<slug>` em sequência:
@@ -276,15 +275,15 @@ Múltiplos repos da mesma empresa estão dirty (ex: sessão tocou `projeto-alfa`
    > Mensagem: `<título>`
    > <body>
    >
-   > **Repo 2: `<nome>`** (dirty drift, saneamento)
-   > Mensagem: `<título saneamento>`
+   > **Repo 2: `<nome>`** (editado nesta sessão)
+   > Mensagem: `<título>`
    > <body>
    >
    > Aprova todos? (ou diga quais aprovar — `aprovo 1, 3` / `só 1` / `cancela tudo`)"
 
 5. **Após aprovação:** loop sequencial, um repo por vez:
    - `cd <repo>`
-   - `git add -A`
+   - `git add -- <arquivos alterados nesta sessão>` (nunca `git add -A`)
    - `git commit -m "<título>" -m "<body>"`
    - `git push` (ou `push -u origin dev` se sem upstream)
    - Reportar SHA curto + nome do repo
@@ -301,7 +300,7 @@ Múltiplos repos da mesma empresa estão dirty (ex: sessão tocou `projeto-alfa`
 
 0. **Nunca escrever memória num repo de org compartilhada.** Se o remote do repo ativo casa com uma linha de `~/.claude/orgs/registry.md`, a cadeia inteira (mestre, aprendizados, changelog, inbox, handoff, satélites) mora em `~/.claude/orgs/<org>/<repo>/` e o repo do parceiro não recebe nem arquivo, nem frontmatter, nem ponteiro. Um canônico que só um lado mantém passa a afirmar status vencido com cara de autoridade, e um ponteiro no `CLAUDE.md` de lá carrega o nosso estado pra dentro da sessão dele.
 
-1. **Um projeto ativo por invocação para edição de memória.** Triagem de `memory/`, edição de mestre/aprendizados/handoff/changelog acontecem **apenas no projeto ativo da sessão**. Nunca gravar em memória de outro projeto. (Exceção do Passo 12 é apenas commit/push de dirty pré-existente, sem editar conteúdo.)
+1. **Um projeto ativo por invocação para edição de memória.** Triagem de `memory/`, edição de mestre/aprendizados/handoff/changelog acontecem **apenas no projeto ativo da sessão**. Nunca gravar em memória de outro projeto. (O Passo 12 multi-repo commita só arquivos que a própria sessão alterou.)
 2. **`changelog.md` é append-only.** NUNCA editar entradas antigas. NUNCA apagar.
 3. **`<tema>_mestre.md` na raiz nunca são apagados.** /codex pode **criá-los** (roteamento de tema >~150 palavras saindo do mestre) e atualizar o ponteiro no mestre; compactação interna e sub-split são de `/otimizar-projeto` ou humano.
 4. **Apagar satélite só depois de capturar em changelog ou outro destino.** Lixo verificadamente redundante pode ir direto.
